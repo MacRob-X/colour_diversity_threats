@@ -24,7 +24,7 @@ clade <- "Aves"
 # Colour space to use (e.g. "lab" [CIELAB], "srgb" [sRGB], "xyz" [TCSxyz], "jndxyzlum" [JND with xyz and luminance])
 space <- "lab"
 # remove extinction drivers with negligible contribution to colour pattern diversity loss?
-remove_negligible <- FALSE
+remove_negligible <- TRUE
 
 # Load data ----
 
@@ -146,40 +146,31 @@ div$code <- factor(
 )
 
 # define colour palette
-col_pal <- c(
-  brewer.pal(n = 7,"Purples")[3], 
-  brewer.pal(n = 7,"Reds")[3], 
-  brewer.pal(n = 7, "Blues")[3],
-  brewer.pal(n = 7,"Oranges")[3],
-  brewer.pal(n = 7,"Greens")[3], 
-  "#f09fb1"
+if(remove_negligible){
+  col_pal <- c(
+    brewer.pal(n = 7,"Purples")[3], 
+    brewer.pal(n = 7,"Reds")[3], 
+    brewer.pal(n = 7,"Oranges")[3],
+    brewer.pal(n = 7,"Greens")[3]
   )
+} else if(!remove_negligible){
+  col_pal <- c(
+    brewer.pal(n = 7,"Purples")[3], 
+    brewer.pal(n = 7,"Reds")[3], 
+    brewer.pal(n = 7, "Blues")[3],
+    brewer.pal(n = 7,"Oranges")[3],
+    brewer.pal(n = 7,"Greens")[3], 
+    "#f09fb1"
+  )
+}
+
 
 ## Plot
 points_plot <- div %>%
   ggplot(aes(x = sr_loss_av, y = cd_loss_av, col = code)) +
   geom_hline(yintercept = 0, col = "grey50", alpha = 0.2)+
   geom_point(alpha = 0.2)+
-  geom_abline(
-    slope = intercepts[intercepts$code == "sr_loss_av", "value"],
-    intercept = intercepts[intercepts$code == "Habitat", "value"],
-    colour = col_pal[1], lwd = 1
-    ) +
-  geom_abline(
-    slope = intercepts[intercepts$code == "sr_loss_av", "value"], 
-    intercept = intercepts[intercepts$code == "Hunting", "value"], 
-    colour = col_pal[2], lwd = 1
-    ) +
-  geom_abline(
-    slope = intercepts[intercepts$code == "sr_loss_av", "value"],
-    intercept = intercepts[intercepts$code == "Invasive", "value"],
-    colour = col_pal[4], lwd = 1
-  ) +
-  geom_abline(
-    slope = intercepts[intercepts$code == "sr_loss_av", "value"], 
-    intercept = intercepts[intercepts$code == "Disturbance", "value"], 
-    colour = col_pal[5], lwd = 1
-    ) +
+
   theme_minimal() +
   labs(x = "Number of species extinctions avoided", y = "Colour-pattern diversity loss avoided", col = "Threat") +
   scale_colour_manual(values = col_pal, name = "") +
@@ -200,6 +191,26 @@ if(!remove_negligible){
   points_plot <- points_plot + 
     geom_abline(
       slope = intercepts[intercepts$code == "sr_loss_av", "value"],
+      intercept = intercepts[intercepts$code == "Habitat", "value"],
+      colour = col_pal[1], lwd = 1
+    ) +
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"], 
+      intercept = intercepts[intercepts$code == "Hunting", "value"], 
+      colour = col_pal[2], lwd = 1
+    ) +
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"],
+      intercept = intercepts[intercepts$code == "Invasive", "value"],
+      colour = col_pal[4], lwd = 1
+    ) +
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"], 
+      intercept = intercepts[intercepts$code == "Disturbance", "value"], 
+      colour = col_pal[5], lwd = 1
+    ) +
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"],
       intercept = intercepts[intercepts$code == "Climate", "value"],
       colour = col_pal[3], lwd = 1
       ) +
@@ -208,6 +219,28 @@ if(!remove_negligible){
       intercept = intercepts[intercepts$code == "Pollution", "value"],
       colour = col_pal[6], lwd = 1
       )
+} else if(remove_negligible){
+  points_plot <- points_plot + 
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"],
+      intercept = intercepts[intercepts$code == "Habitat", "value"],
+      colour = col_pal[1], lwd = 1
+    ) +
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"], 
+      intercept = intercepts[intercepts$code == "Hunting", "value"], 
+      colour = col_pal[2], lwd = 1
+    ) +
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"],
+      intercept = intercepts[intercepts$code == "Invasive", "value"],
+      colour = col_pal[3], lwd = 1
+    ) +
+    geom_abline(
+      slope = intercepts[intercepts$code == "sr_loss_av", "value"], 
+      intercept = intercepts[intercepts$code == "Disturbance", "value"], 
+      colour = col_pal[4], lwd = 1
+    )
 }
 points_plot
 
