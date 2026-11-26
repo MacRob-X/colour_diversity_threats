@@ -34,7 +34,7 @@ exclude_past_threats <- FALSE
 remove_extinct <- TRUE
 ## Parameters for current analysis
 # Choose number of null simulations
-n_sims <- 1000
+n_sims <- 2000
 # select sex ("M", "F", "All")
 sex <- "All"
 # select metric ("centr-dist", "nn-k", "nn-count")
@@ -103,16 +103,16 @@ traits <- trait %>%
 rownames(traits) <- paste(trait$species, trait$sex, sep = "-")  
 
 
-# get collections of species/sex with those threatened by each extinction driver trimmed OUT
+# get collections of species/sex with those threatened by each extinction driver only
 # these will be used to subset the trait data
 trimmed_species <- list(
   all_species = paste(trait[, "species"], trait[, "sex"], sep = "-"),
-  clim_chan = paste(trait[trait$clim_chan == 0, "species"], trait[trait$clim_chan == 0, "sex"], sep = "-"),
-  hab_loss = paste(trait[trait$hab_loss == 0, "species"], trait[trait$hab_loss == 0, "sex"], sep = "-"),
-  pollut = paste(trait[trait$pollut == 0, "species"], trait[trait$pollut == 0, "sex"], sep = "-"),
-  hunt_col = paste(trait[trait$hunt_col == 0, "species"], trait[trait$hunt_col == 0, "sex"], sep = "-"),
-  acc_mort = paste(trait[trait$acc_mort == 0, "species"], trait[trait$acc_mort == 0, "sex"], sep = "-"),
-  invas_spec = paste(trait[trait$invas_spec == 0, "species"], trait[trait$invas_spec == 0, "sex"], sep = "-")
+  clim_chan = paste(trait[trait$clim_chan == 1, "species"], trait[trait$clim_chan == 1, "sex"], sep = "-"),
+  hab_loss = paste(trait[trait$hab_loss == 1, "species"], trait[trait$hab_loss == 1, "sex"], sep = "-"),
+  pollut = paste(trait[trait$pollut == 1, "species"], trait[trait$pollut == 1, "sex"], sep = "-"),
+  hunt_col = paste(trait[trait$hunt_col == 1, "species"], trait[trait$hunt_col == 1, "sex"], sep = "-"),
+  acc_mort = paste(trait[trait$acc_mort == 1, "species"], trait[trait$acc_mort == 1, "sex"], sep = "-"),
+  invas_spec = paste(trait[trait$invas_spec == 1, "species"], trait[trait$invas_spec == 1, "sex"], sep = "-")
 )
 
 # set dispRity metric
@@ -140,6 +140,8 @@ results[results$ex_driver == "all_species", "obs_mean"] <- allspp_centr_dist
 threat_results <- lapply(
   ext_drivers,
   function(focal_driver){
+    
+    message(focal_driver, " of ", paste(ext_drivers, collapse = ", "))
     
     # extract traits for species in the focal community
     trait_vec <- traits[trimmed_species[[focal_driver]], ]
@@ -226,9 +228,9 @@ results <- results %>%
 
 # Save as CSV
 if(latest == TRUE){
-  res_filename <- paste0(ext_par, past_threat_par, "_centroid_threat_reduction_SES_latest_2026-01-07.csv")
+  res_filename <- paste0(ext_par, past_threat_par, "_centroid_threat_change_SES_latest_2026-01-07.csv")
 } else if(latest == FALSE){
-  res_filename <- paste(ext_par, past_threat_par, "_centroid_threat_reduction_SES", cutoff_year, "cutoff_year.csv", sep = "_")
+  res_filename <- paste(ext_par, past_threat_par, "_centroid_threat_change_SES", cutoff_year, "cutoff_year.csv", sep = "_")
 }
 write.csv(
   results,
@@ -243,9 +245,9 @@ write.csv(
 
 # Reload results
 if(latest == TRUE){
-  res_filename <- paste0(ext_par, past_threat_par, "_centroid_threat_reduction_SES_latest_2026-01-07.csv")
+  res_filename <- paste0(ext_par, past_threat_par, "_centroid_threat_change_SES_latest_2026-01-07.csv")
 } else if(latest == FALSE){
-  res_filename <- paste(ext_par, past_threat_par, "_centroid_threat_reduction_SES", cutoff_year, "cutoff_year.csv", sep = "_")
+  res_filename <- paste(ext_par, past_threat_par, "_centroid_threat_change_SES", cutoff_year, "cutoff_year.csv", sep = "_")
 }
 results <- read.csv(
   here::here(
@@ -264,11 +266,11 @@ results_plot <- results %>%
   mutate(
     signif = ifelse(p_value < 0.05, "y", "n")
   ) %>% 
-  ggplot(aes(y = ex_driver, x = es, fill = signif)) + 
+  ggplot(aes(y = ex_driver, x = ses, fill = signif)) + 
   geom_col() + 
   geom_vline(xintercept = 0) + 
 #  geom_vline(xintercept = -2, linetype = "dashed") + 
-  labs(y = "Extinction driver", x = paste0("Change in mean distance to centroid (observed mean - null mean)")) + 
+  labs(y = "Extinction driver", x = paste0("Standardised effect size (change in mean distance to centroid)")) + 
   scale_y_discrete(
     labels = c(
       "pollut" = "Pollution",
@@ -286,9 +288,9 @@ results_plot
 
 # save plot
 if(latest == TRUE){
-  plot_filename <- paste0(ext_par, past_threat_par, "centroid_threat_reduction_SES_latest_2026-01-07.svg")
+  plot_filename <- paste0(ext_par, past_threat_par, "centroid_threat_change_SES_latest_2026-01-07.svg")
 } else if(latest == FALSE){
-  plot_filename <- paste(ext_par, past_threat_par, "centroid_threat_reduction_SES", cutoff_year, "cutoff_year.svg", sep = "_")
+  plot_filename <- paste(ext_par, past_threat_par, "centroid_threat_change_SES", cutoff_year, "cutoff_year.svg", sep = "_")
 }
 ggsave(
   filename = here::here(
