@@ -1019,3 +1019,380 @@ results_plot <- results %>%
   theme_bw() + 
   theme(legend.position = "none")
 results_plot
+
+# 2026-11-24 ----
+## Check if PC distributions of species threatened by different Extinction Drivers are correlated
+
+# Clear environment
+rm(list=ls())
+
+# Load libraries ----
+library(dplyr)
+library(ggplot2)
+
+# Load custom functions ----
+source(
+  here::here(
+    "02_scripts", "R", "06_pc_axes_threat_functions.R"
+  )
+)
+
+## EDITABLE CODE ##
+# Use latest IUCN assessment data or use most recent assessment data pre- specified cutoff year?
+latest <- TRUE
+# If not using latest assessment data, specify a cutoff year. Set to NULL if using latest.
+cutoff_year <- NULL
+# Clade to focus on ("Aves", "Neognaths", "Neoaves", "Passeriformes")
+clade <- "Aves"
+# Colour space to use
+space <- "lab"
+# Exclude past threats?
+exclude_past_threats <- FALSE
+# Remove extinct (EX) species?
+remove_extinct <- TRUE
+
+# Load data ----
+
+# Load threat data with centroid distances (binary variables version)
+if(remove_extinct){
+  ext_par <- "remove_extinct_"
+} else {
+  ext_par <- "keep_extinct_"
+}
+if(exclude_past_threats) {
+  past_threat_par <- "exclude_past_threats_"
+} else {
+  past_threat_par <- NULL
+}
+if(latest == TRUE){
+  filename <- paste0(ext_par, past_threat_par, "centroid_jetz_threat_matrix_latest_2026-01-07.csv")
+} else if(latest == FALSE){
+  filename <- paste0(ext_par, past_threat_par, "centroid_jetz_threat_matrix_", cutoff_year, "_cutoff_year.csv")
+}
+threat_data <- read.csv(
+  here::here(
+    "03_output_data", "03a_threat_centroid",
+    filename
+  )
+)
+
+# load colour pattern space UMAP (created in Chapter 1 - patch-pipeline)
+umap_path <- paste0("G:/My Drive/patch-pipeline/2_Patches/3_OutputData/", clade, "/2_PCA_ColourPattern_spaces/2_UMAP/", clade, ".matchedsex.patches.nn.25.mindist.0.1.", space, ".UMAP.rds")
+umap <- readRDS(umap_path)[["layout"]]
+
+# Data preparation ----
+
+
+# Exclude Data Deficient (DD) species (already done at taxonomy matching stage,
+# duplicating here for completeness)
+threat_data <- threat_data %>%
+  filter(
+    !(iucn_cat %in% c("DD"))
+  )
+
+# get wide threat data with UMAP axes
+umap_sppsex <- data.frame(species = sapply(strsplit(rownames(umap), split = "-"), "[", 1),
+                          sex = sapply(strsplit(rownames(umap), split = "-"), "[", 2), 
+                          umap)
+
+
+threat_umap <- threat_data %>% 
+  inner_join(umap_sppsex, by = join_by("jetz_species" == "species", "sex")) %>% 
+  rename(
+    UMAP1 = X1,
+    UMAP2 = X2
+  )
+
+## Analysis ----
+
+### Get multidimensional frequency density ----
+
+# set PCs to use
+dims <- paste0("PC", 1:3)
+names(dims) <- dims
+n_dims <- length(dims)
+
+# set number of bins
+n_bins <- 100
+
+# get bins for each dimension
+pc_bins <- lapply(
+  dims,
+  function(dim){
+    
+    pc <- threat_umap[, dim]
+    
+    dim_bin <- seq(floor(min(pc)), ceiling(max(pc)), length = n_bins)
+    
+  }
+)
+
+# get frequency for each dimension
+freq <- lapply(
+  dims,
+  function(dim){
+    
+    pc <- threat_umap[, dim]
+    
+    freq <- findInterval(pc, pc_bins[[dim]])
+    
+  }
+)
+# format as df
+freq <- as.data.frame(
+  table(
+    freq
+  )
+)
+# convert PC columns to numeric
+freq[, dims] <- sapply(freq[, dims], as.numeric)
+
+# get empty multidimensional array
+freq_multid <- array(0, dim = c(rep(n_bins, times = (n_dims))))
+# populate with frequencies
+freq_multid[as.matrix(freq[, dims])] <- freq[, n_dims + 1]
+
+# plot (for 2D only)
+image(pc_bins[["PC1"]], pc_bins[["PC2"]], freq_multid, col = topo.colors(max(freq_multid)))
+
+# functionalise
+get_multid_freq <- function(
+    dat, 
+    dims, 
+    n_bins, 
+    threat = "all_species", 
+    normalise = TRUE, 
+    proportionate = TRUE, 
+    freq_allspec = NULL,
+    sep_bins = TRUE # use separate bins for each PC axis or the same bins for all (based on grand min/max)
+    ){
+  
+  # if looking at all species, can't do proportionate
+  if(threat == "all_species" & proportionate){
+    
+    warning("All-species frequency cannot be computed proportionately, setting proportionate to FALSE")
+    proportionate <- FALSE
+    
+  }
+  
+  # if proportionate representation, need frequency for all species to compare to
+  # also check that this has been normalised (or non-normalised) to match
+  if(proportionate){
+    if(is.null(freq_allspec)){
+      stop("If calculating frequencies proportionate to frequencies of all species, please supply frequencies of all species via freq_allspec parameter")
+    } else {
+      if(normalise){
+        if(max(freq_allspec) != 1){
+          message("Normalising all-species frequencies")
+          freq_allspec <- freq_allspec / max(freq_allspec)
+        }
+      } else {
+        if(max(freq_allspec) == 1){
+          stop("All-species frequencies have been normalised but parameter normalise is set to FALSE. Please supply non-normalised all-species frequencies or change paramater normalise to TRUE.")
+        }
+      }
+    }
+  }
+  
+  names(dims) <- dims
+  n_dims <- length(dims)
+  
+  if(sep_bins){
+    # get bins separately for each dimension
+    pc_bins <- lapply(
+      dims,
+      function(dim){
+        
+        pc <- dat[, dim]
+        
+        dim_bin <- seq(floor(min(pc)), ceiling(max(pc)), length = n_bins)
+        
+      }
+    )
+  } else {
+    # use the grand min/max to generate the same bins for all dimensions
+    pc_bins <- seq(floor(min(dat[, dims])), ceiling(max(dat[, dims])), length = n_bins)
+    pc_bins <- rep(list(pc_bins), n_dims)
+    names(pc_bins) <- dims
+  }
+  
+  
+  # get frequency for each dimension
+  freq <- lapply(
+    dims,
+    function(dim){
+      
+      if(threat == "all_species"){
+        # frequency of all species
+        pc <- dat[, dim]
+        
+      } else {
+        # frequency of only species threatened by focal threat
+        pc <- threat_umap[threat_umap[[threat]] == 1, dim]
+        
+      }
+      
+      freq <- factor(findInterval(pc, pc_bins[[dim]], rightmost.closed = TRUE), levels = 1:n_bins)
+      
+    }
+  )
+  
+  # format as df
+  freq <- as.data.frame(
+    table(
+      freq
+    )
+  )
+  
+  # find missing pixels and assign as zero
+  # all_pixels <- expand.grid(rep(list(1:(n_bins-1)), n_dims))
+  # all_pixels <- do.call(paste, c(all_pixels, sep = "_"))
+  # freq_pixels <- freq[, dims]
+  # freq_pixels <- do.call(paste, c(freq_pixels, sep = "_"))
+  # missing_pixels <- all_pixels[which(!all_pixels %in% freq_pixels)]
+  
+  # normalise
+  if(normalise){
+    
+    freq[, "Freq"] <- freq[, "Freq"] / max(freq[, "Freq"])
+    
+  }
+  
+  # convert PC columns to numeric
+  freq[, dims] <- sapply(freq[, dims], as.numeric)
+  
+  # get empty multidimensional array
+  freq_multid <- array(0, dim = c(rep(n_bins, times = (n_dims))))
+  # populate with frequencies
+  freq_multid[as.matrix(freq[, dims])] <- freq[, "Freq"]
+  
+  # make proportionate to all-species frequencies
+  if(proportionate){
+    
+    freq_multid <- freq_multid - freq_allspec
+    
+  }
+  
+  return(freq_multid)
+  
+}
+
+# now do the same but only for species threatened by focal threats
+threat_1 <- "hunt_col"
+threat_2 <- "acc_mort"
+n_bins <- 10
+
+freq_allspec <- get_multid_freq(
+  dat = threat_umap, 
+  dims = dims, 
+  n_bins = n_bins, 
+  threat = "all_species", 
+  normalise = TRUE, 
+  proportionate = FALSE,
+  sep_bins = FALSE
+  )
+freq_threat1 <- get_multid_freq(
+  dat = threat_umap, 
+  dims = dims, 
+  n_bins = n_bins, 
+  threat = threat_1, 
+  normalise = TRUE,
+  proportionate = TRUE,
+  freq_allspec = freq_allspec,
+  sep_bins = FALSE
+  )
+freq_threat2 <- get_multid_freq(
+  dat = threat_umap, 
+  dims = dims, 
+  n_bins = n_bins, 
+  threat = threat_2, 
+  normalise = TRUE,
+  proportionate = TRUE, 
+  freq_allspec = freq_allspec
+)
+
+# create symmetrical colour palette
+neg_colour <- "darkblue"
+pos_colour <- "darkred"
+col_max <- 1
+n_cols <- 100
+col_min <- -(col_max)
+col_breaks <- seq(col_min, col_max, length.out = n_cols + 1)
+col_pal_neg <- colorRampPalette(c(neg_colour, "white"))(n_cols / 2)
+col_pal_pos <- colorRampPalette(c("white", pos_colour))(n_cols / 2)
+col_pal <- c(col_pal_neg, col_pal_pos)
+
+image(pc_bins[["PC1"]], pc_bins[["PC2"]], freq_allspec, col = col_pal, breaks = col_breaks,)
+image(pc_bins[["PC1"]], pc_bins[["PC2"]], freq_threat1, col = col_pal, breaks = col_breaks,)
+image(pc_bins[["PC1"]], pc_bins[["PC2"]], freq_threat2, col = col_pal, breaks = col_breaks,)
+
+# now do for all threats
+threats <- c("hab_loss", "hunt_col", "clim_chan", "invas_spec", "acc_mort", "pollut")
+names(threats) <- threats
+freq_allspec <- get_multid_freq(
+  dat = threat_umap, 
+  dims = dims, 
+  n_bins = n_bins, 
+  threat = "all_species", 
+  normalise = TRUE, 
+  proportionate = FALSE,
+  sep_bins = TRUE
+  )
+threat_freqs <- lapply(
+  threats,
+  get_multid_freq,
+  dat = threat_umap,
+  dims = dims, 
+  n_bins = n_bins,
+  normalise = TRUE,
+  proportionate = TRUE, 
+  freq_allspec = freq_allspec,
+  sep_bins = TRUE
+)
+
+# get as vectors so we can do a simple correlation test
+threat_vecs <- lapply(
+  threat_freqs,
+  as.vector
+)
+
+# convert to matrix
+threat_freq_mat <- do.call(cbind, threat_vecs)
+
+# set values as NA if proportional frequency is zero for all threats so the correlation isn't artificially inflated
+# this effect will get bigger with more dimensions as most cells will have no species present
+threat_freq_mat[which(rowSums(threat_freq_mat) == 0), ] <- NA
+
+
+# check correlation between any two threats
+# NOTE I should probably weight the PCs' density by variance explained to stop the higher, noisy axes
+# killing the correlation
+threat_1 <- "hab_loss"
+threat_2 <- "hunt_col"
+cor.test(threat_freq_mat[, threat_1], threat_freq_mat[, threat_2])
+
+# test all combinations
+threat_mat <- expand.grid(threats, threats)
+threat_mat <- threat_mat[threat_mat$Var1 != threat_mat$Var2, ]
+
+correlations <- apply(
+  threat_mat,
+  MARGIN = 1,
+  FUN = function(row){
+    
+    thr_1 <- row[1]
+    thr_2 <- row[2]
+    
+    cor <- cor.test(threat_freq_mat[, thr_1], threat_freq_mat[, thr_2])
+    
+  }
+)
+cor_vals <- lapply(
+  correlations,
+  function(cor){
+    val <- cor[["estimate"]]
+    return(val)
+  }
+)
+cor_vals <- unlist(cor_vals)
+threat_mat$cor <- cor_vals
