@@ -93,7 +93,7 @@ threat_data <- threat_data %>%
 metric_names <- c(
   "mean_lum", "max_lum", "var_lum",
   "countershading", 
-  "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist",
+  "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist", "mean_ab_dist", "var_ab_dist",
   paste0("p_", 1:15)
   )
 metrics <- metrics[, which(colnames(metrics) %in% metric_names)]
@@ -147,7 +147,7 @@ res_twosamples <- lapply(
                                               threat_colour_long = dat, 
                                               threat_type = threat_type,
                                               focal_sex = sex,
-                                              n_boots = 1000,
+                                              n_boots = 2000,
                                               stat_test = "wass",
                                               threatened_spp_only = threatened_spp_only_par)
             return(stat)
@@ -241,7 +241,7 @@ spec_test_res <- lapply(
       combo_number = focal_combo_num,
       sig_combos_df = sig_combos,
       filtered_colour_data = focal_dat,
-      n_boots = 1000,
+      n_boots = 2000,
       threatened_spp_only = FALSE,
       focal_sex = "both_sexes"
     )
@@ -296,7 +296,7 @@ mean_shift_plot <- spec_test_res %>%
   mutate(
     signif = ifelse(mean_shift_p < 0.05, "y", "n")
   ) %>% 
-  filter(metric %in% c("mean_lum", "max_lum", "countershading", "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist")) %>% 
+  filter(metric %in% c("mean_lum", "var_lum", "countershading", "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist", "mean_ab_dist", "var_ab_dist")) %>% 
   ggplot(aes(y = ex_driver, x = mean_shift_ses, fill = signif)) + 
   geom_col() + 
   geom_vline(xintercept = 0) + 
@@ -326,7 +326,7 @@ log_var_ratio_plot <- spec_test_res %>%
     signif = ifelse(log_var_ratio_p < 0.05, "y", "n"),
     sd_diff = ifelse(delta_sd > 0, "pos", "neg")
   ) %>% 
-  filter(metric %in% c("mean_lum", "max_lum", "countershading", "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist")) %>% 
+  filter(metric %in% c("mean_lum", "var_lum", "countershading", "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist", "mean_ab_dist", "var_ab_dist")) %>% 
   ggplot(aes(y = ex_driver, x = log_var_ratio_ses, fill = signif)) + 
   geom_col(linewidth = 1) + 
   geom_vline(xintercept = 0) + 

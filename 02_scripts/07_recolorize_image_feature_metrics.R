@@ -455,7 +455,7 @@ num_colour_classes <- unlist(
   )
 )
 
-# mean pairwise distance between patches in Lab space
+# mean pairwise distance between patches in Lab and ab space
 lab_rn <- lab
 lab_rn$row_names <- rownames(lab)
 lab_long <- tidyr::pivot_longer(
@@ -500,9 +500,18 @@ mean_var_pairwise_dists <- lapply(
     mean_pairwise_dist <- mean(pairwise_dists)
     var_pairwise_dist <- var(pairwise_dists)
     
+    dat <- dat[, c("a", "b")]
+    
+    ab_dists <- vegan::vegdist(dat, method = "euclidean")
+    
+    mean_ab_dist <- mean(ab_dists)
+    var_ab_dist <- var(ab_dists)
+    
     res <- data.frame(
       mean_pairwise_dist,
-      var_pairwise_dist
+      var_pairwise_dist,
+      mean_ab_dist,
+      var_ab_dist
     )
     return(res)
     
@@ -647,6 +656,14 @@ write.csv(
   )
 )
 
+## Check correlation between different metrics ----
+metric_names <- c("mean_lum", "max_lum", "var_lum", "countershading", "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist", "mean_ab_dist", "var_ab_dist")
+
+GGally::ggpairs(
+  colsp_metrics[, metric_names],
+  lower = list(continuous = GGally::wrap("smooth", method = "lm", colour = "blue"))
+)
+
 
 # Plot metrics on PC/UMAP axes ----
 # easier to do parts of this with tidyverse
@@ -655,7 +672,7 @@ library(dplyr)
 
 # Plot metric on colour space axes
 # choose metric to plot
-plot_metr <- "var_lum"
+plot_metr <- "mean_pairwise_dist"
 # choose axes to plot
 ax_1 <- "UMAP1"
 ax_2 <- "UMAP2"
@@ -690,16 +707,88 @@ if(plot_metr == "countershading"){
     scale_fill_viridis_c(
       limits = c(0, 100)
     )
-} else if(plot_metr == "colourfulness"){
+} else if(plot_metr %in% c("num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist", "mean_ab_dist", "var_ab_dist")){
   metric_plot <- metric_plot + 
     scale_fill_viridis_c()
 }
 metric_plot
 
+## Plot all metrics together----
 
+# Choose axes to plot
+ax_1 <- "UMAP1"
+ax_2 <- "UMAP2"
 
+metric_names <- c("mean_lum", "max_lum", "var_lum", "countershading", "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist", "mean_ab_dist", "var_ab_dist")
+metric_plots <- lapply(
+  metric_names,
+  function(plot_metr){
+    
+    sorted_dat <- colsp_metrics[order(abs(colsp_metrics[[plot_metr]])), ]
+    metric_plot <- ggplot(sorted_dat, aes(x = get(ax_1), y = get(ax_2), fill = get(plot_metr))) + 
+      geom_point(
+        shape = 21,
+        colour = "transparent",
+        size = 0.6
+      ) + 
+      labs(x = NULL, y = NULL, fill = " ") + 
+      scale_fill_continuous(trans = "reverse") +
+      theme_minimal() +
+      coord_fixed(ratio = 1) +
+      guides(fill = guide_colourbar(reverse = TRUE))
+    
+    # adjust colour palette to suit metric (e.g. countershading needs a divergent palette)
+    if(plot_metr == "countershading"){
+      max_val <- max(abs(colsp_metrics[[plot_metr]]))
+      metric_plot <- metric_plot + 
+        scale_fill_scico(
+          palette = "vik", 
+          limits = c(-max_val, max_val),
+          trans = "reverse"
+        )
+    } else if(plot_metr %in% c("mean_lum", "max_lum")){
+      metric_plot <- metric_plot + 
+        scale_fill_viridis_c(
+          limits = c(0, 100)
+        )
+    } else if(plot_metr %in% c("var_lum", "num_colour_classes", "mean_pairwise_dist", "var_pairwise_dist", "mean_ab_dist", "var_ab_dist")){
+      metric_plot <- metric_plot + 
+        scale_fill_viridis_c()
+    }
+    
+    return(metric_plot)
+  }
+)
 
-# Plot all proportions of colour classes on axes, faceted by colour class
+# plot all of them on one plot
+metric_plots <- ggpubr::annotate_figure(
+  ggpubr::ggarrange(
+    plotlist = metric_plots,
+    labels = metric_names,
+    font.label = list(size = 10),
+    common.legend = FALSE
+  ),
+  bottom = ggpubr::text_grob(ax_1),
+  left = ggpubr::text_grob(ax_2, rot = 90)
+)
+
+# save plot
+metric_plot_filename <- if(remove_extinct){
+  paste("colour_metrics", ax_1, ax_2, "remove_EX.png", sep = "_")
+} else if(!remove_extinct){
+  paste("colour_metrics", ax_1, ax_2, "keep_EX.png", sep = "_")
+}
+ggsave(
+  filename = here::here(
+    "04_output_plots", "07_recolorize_image_feature_metrics",
+    metric_plot_filename
+  ),
+  plot = metric_plots,
+  bg = "white",
+  width = 21, height = 21, units = "cm"
+)
+
+## Plot all proportions of colour classes on axes, faceted by colour class----
 # Choose axes to plot
 ax_1 <- "UMAP1"
 ax_2 <- "UMAP2"
@@ -727,7 +816,7 @@ col_class_plots <- lapply(
         data = sorted_dat[sorted_dat[[col_class_param]] > 0, ], 
         aes(x = get(ax_1), y = get(ax_2), fill = get(col_class_param)), 
         shape = 21,
-      #  size = 2,
+        size = 0.6,
         colour = "transparent"
       ) + 
       labs(fill = col_class_param) + 
@@ -770,13 +859,3 @@ ggsave(
   width = 21, height = 21, units = "cm"
 )
 
-
-# same for colourfulness
-
-colour_space <- merge(
-  colsp_umap,
-  colourfulness,
-  by = "row.names"
-)
-ggplot(colour_space[colour_space$colourfulness_res > 2, ], aes(x = PC7, y = PC8, colour = colourfulness_res, fill = colourfulness_res)) + 
-  geom_point(alpha = 0.5)
