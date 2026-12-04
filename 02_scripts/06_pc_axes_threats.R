@@ -633,6 +633,8 @@ write.csv(
   row.names = FALSE
 )
 
+# Plotting ----
+
 # reload results for plotting
 threatened_spp_only_par <- FALSE
 # set filename based on parameters

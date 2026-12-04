@@ -7,6 +7,7 @@ rm(list=ls())
 # Load libraries ----
 library(dplyr)
 library(ggplot2)
+library(gt)
 
 # Load custom functions ----
 source(
@@ -217,9 +218,32 @@ names(cohens_d_cd) <- abatement_scenarios
 # combine into dataframe
 cohens_d_df <- data.frame(
   abated_threat = abatement_scenarios,
-  cohens_d_sr = unlist(cohens_d_sr),
-  cohens_d_cd = unlist(cohens_d_cd)
+  cohens_d_sr = as.numeric(unlist(cohens_d_sr)),
+  cohens_d_cd = as.numeric(unlist(cohens_d_cd))
 ) 
+
+# save as Word table
+d_table <- cohens_d_df %>% 
+  gt() %>% 
+  tab_header("Predicted effect (Cohen’s D) of driver-specific complete abatement") %>% 
+  tab_footnote("1000 iterations for each extinction scenario (* = small to medium impact [0.2 < Cohens D < 0.5], ** = medium to large impact [0.5 < Cohens D < 0.8], *** = large impact [Cohens D > 0.8]).") %>% 
+  fmt_number(
+    columns = where(is.numeric),
+    decimals = 2
+  ) %>%
+  # set text alignment
+  cols_align(
+    align = "center",
+    columns = everything()
+  )
+d_table
+# save to word doc
+d_table %>% 
+  gtsave(
+    here::here(
+      "05_output_tables", "04_threat_abatements", "cohens_d.docx"
+    )
+  )
 
 # save results as CSV
 cohens_d_filename <- "cohens_d_values_driver_specific_complete_abatement.csv"
@@ -234,6 +258,13 @@ write.csv(
 
 # Plotting ----
 
+## reload results ----
+sims_filename <- "colpat_div_loss_sims_ext_drivers.csv"
+centr_dist_sims <- read.csv(
+  here::here(
+    "03_output_data", "04_threat_abatements", sims_filename
+  )
+)
 
 # Plot absolute species richness loss vs absolute species richness loss
 centr_dist_sims |> 
@@ -272,6 +303,7 @@ centr_dist_sims |>
 # hunting and collection avoids disproportionately more loss of colour pattern diversity accounting for
 # decrease in species richness than abatement of other specific threats
 
+## SR loss avoided vs CD loss avoided ----
 
 # FOR DOTTED LINE SHOWING MEAN COLOUR PATTERN DIVERSITY LOSS AVOIDANCE PER SPECIES RICHNESS UNDER FULL ABATEMENT
 
@@ -299,7 +331,7 @@ all_ab_grad <- cd_loss_av_all / sp_loss_av_all
 # Set intercept to 0
 all_ab_int <- 0
 
-# ######################### NOT RUN ###########################
+## ######################### NOT RUN ###########################
 # # ALTERNATIVE APPROACH TO GET DOTTED LINE
 # # Get gradient and intercept of line from all 'all' simulations
 # all_ab_mod <- lm(cd_loss_avoided_pc ~ sr_loss_avoided_pc, data = centr_dist_sims)
@@ -366,7 +398,7 @@ all_ab_int <- 0
 #   # geom_errorbar(aes(ymin = grand_mean_cd_loss_abs - sd_cd_loss_abs, ymax = grand_mean_cd_loss_abs + sd_cd_loss_abs), width = 0.2) + 
 #   geom_smooth(method = 'lm', formula= y ~ x)
 # 
-# ############################### END NOT RUN ########################
+## ############################### END NOT RUN ########################
 
 # Now plot the same (absolute centroid distance loss avoided vs absolute species richness loss avoided)
 # but with means instead of full simulation distributions 
@@ -436,6 +468,102 @@ ggsave(
 )
 
 
+## Plot actual SR loss vs CD loss ----
+
+# Don't add a diagonal line - it's confusing and not robust
+# No matter where I plot it, it will be extrapolating data from one
+# end of SR loss to the other
+# 
+# # make diagonal line the gradient of SR vs CD loss under no abatement
+# 
+# # Get mean species loss in no abatement ('none') scenario
+# n_sp <- ncol(ext)
+# sp_loss_none <- centr_dist_sims |> 
+#   filter(
+#     code == "none"
+#   ) |> 
+#   pull(
+#     sr_loss_abs
+#   ) |> 
+#   mean()
+# # Get mean colour pattern diversity loss avoided in full abatement ('all') scenario
+# cd_loss_none <- centr_dist_sims |> 
+#   filter(
+#     code == "none"
+#   ) |> 
+#   pull(
+#     mean_cd_loss_abs
+#   ) |> 
+#   mean()
+# # Use to calculate gradient of line
+# none_ab_grad <- cd_loss_none / sp_loss_none
+# # Set intercept to 0
+# none_ab_int <- 0
+# 
+# # alternative - use an lm to get gradient and intercept for 'none' scenario
+# full_cd <- ext_means["full"]
+# full_sr <- ext_sr_values["full"]
+# none_dat <- data.frame(cd = ext_means, sr = ext_sr_values)
+# none_dat <- none_dat[grepl("none", rownames(none_dat)), ]
+# none_dat$cd_loss <- full_cd - none_dat$cd
+# none_dat$sr_loss <- full_sr - none_dat$sr
+# plot(cd_loss ~ sr_loss, data = none_dat)
+# none_mod <- lm(cd_loss ~ sr_loss, data = none_dat)
+# summary(none_mod)
+# none_ab_grad <- summary(none_mod)[["coefficients"]][["sr_loss", "Estimate"]]
+# none_ab_int <- summary(none_mod)[["coefficients"]][["(Intercept)", "Estimate"]]
+# 
+# # alternative 2 - extract slope and intercept from model in 04a_threat_abatement_loss_disp_model.R
+# # model using LOSS (rather than avoided loss) and including code "none"
+# # slope = sr_loss_av estimate, intercept = none estimate
+# none_ab_grad <- 0.0007527121
+# none_ab_int <- 0.0367021
+
+# Now plot the same (absolute centroid distance loss avoided vs absolute species richness loss avoided)
+# but with means instead of full simulation distributions 
+p_2 <- centr_dist_sims |> 
+  filter(
+  #  code != "none",
+    #  code != "all"
+  ) |> 
+  mutate(
+    code = factor(code, levels = c("none", "all", "cli", "dis", "exp", "hab", "inv", "pol"))
+  ) %>% 
+  group_by(code) |> 
+  summarise(
+    mean_cd_loss = mean(mean_cd_loss_abs),
+    sd_cd_loss = sd(mean_cd_loss_abs),
+    mean_sr_loss = mean(sr_loss_abs),
+    sd_sr_loss = sd(sr_loss_abs)
+  ) |> 
+  ggplot(aes(x = mean_sr_loss, y = mean_cd_loss, fill = code)) + 
+  #### DIAGONAL LINE 
+  # geom_abline(intercept = none_ab_int, slope = none_ab_grad, lty = 2) +
+  geom_errorbar(aes(xmin = mean_sr_loss - 0.5*sd_sr_loss, xmax = mean_sr_loss + 0.5*sd_sr_loss), colour = "black", width = 0.002) + 
+  geom_errorbar(aes(ymin = mean_cd_loss - 0.5*sd_cd_loss, ymax = mean_cd_loss + 0.5*sd_cd_loss), colour = "black", width = 2) + 
+  geom_point(shape = 21, size = 5) + 
+  xlab("Species richness loss") + ylab("Colour-pattern diversity loss") + 
+  labs(fill = "Driver-specific abatement") + 
+  # scale_fill_discrete(labels = c("All", "Climate", "Disturbance", "Hunting", "Habitat", "Invasive", "Pollution")) + 
+  scale_fill_discrete(labels = c("Baseline (no abatement)", "All drivers abated", "Climate change and severe weather", "Accidental mortality", "Hunting and collection","Habitat loss and degradation", "Invasive species and disease", "Pollution")) +
+  #  coord_fixed() + # to fix the aspect ratio
+  theme_minimal() + 
+  theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(), axis.line = element_line(colour = "black"))
+p_2
+
+
+# save as SVG
+ggsave(
+  here::here(
+    "04_output_plots", "02_driver_specific_abatements", "centroid_dist_sr_loss.svg"
+  ),
+  plot = p_2,
+  device = "svg", 
+  width = 7, height = 4
+)
+
+
+
 # Save results as CSV
 res <- centr_dist_sims |> 
   filter(
@@ -460,3 +588,50 @@ write.csv(
     "mean_sd_diversity_loss_avoided_specific_abatements.csv"
   )
 )
+
+# Save as Word table
+div_table <- res %>% 
+  mutate(
+    code_text = stringr::str_replace_all(
+      code,
+      c(
+        "all" = "All drivers abated",
+        "cli" = "Climate change",
+        "dis" = "Disturbance",
+        "exp" = "Exploitation",
+        "hab" = "Habitat loss",
+        "inv" = "Invasive species",
+        "pol" = "Pollution"
+      )
+    )
+  ) %>% 
+  select(
+    code_text, abs_mean_sr_loss_avoided, abs_sd_sr_loss_avoided, abs_mean_cd_loss_avoided, abs_sd_cd_loss_avoided
+  ) %>% 
+  gt() %>% 
+  cols_label(
+    code_text = "Driver-specific abatement",
+    abs_mean_sr_loss_avoided = "Mean species richness loss avoided",
+    abs_sd_sr_loss_avoided = "Std. dev.",
+    abs_mean_cd_loss_avoided = "Mean colour-pattern diversity loss avoided",
+    abs_sd_cd_loss_avoided = "Std. dev."
+  ) %>% 
+  tab_header("Maximum avoidable contributions") %>% 
+  tab_footnote("1000 iterations for each extinction scenario") %>% 
+  fmt_number(
+    columns = where(is.numeric),
+    decimals = 2
+  ) %>%
+  # set text alignment
+  cols_align(
+    align = "center",
+    columns = everything()
+  )
+div_table
+# save to word doc
+div_table %>% 
+  gtsave(
+    here::here(
+      "05_output_tables", "04_threat_abatements", "avoided_loss.docx"
+    )
+  )

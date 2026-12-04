@@ -13,6 +13,7 @@ library(dplyr)
 library(ggplot2)
 library(lme4)
 library(RColorBrewer)
+library(gt)
 
 ## EDITABLE CODE ##
 # Use latest IUCN assessment data or use most recent assessment data pre- specified cutoff year?
@@ -24,7 +25,7 @@ clade <- "Aves"
 # Colour space to use (e.g. "lab" [CIELAB], "srgb" [sRGB], "xyz" [TCSxyz], "jndxyzlum" [JND with xyz and luminance])
 space <- "lab"
 # remove extinction drivers with negligible contribution to colour pattern diversity loss?
-remove_negligible <- TRUE
+remove_negligible <- FALSE
 
 # Load data ----
 
@@ -90,7 +91,7 @@ div %>%
 
 # Run full model, with all individual drivers, species loss, iteration, and interactions between each 
 # driver and species loss as predictors and colour pattern diversity loss as response
-lme_full <- lmer(cd_loss_av ~ code * sr_loss_av + (1 | iteration), data = div, na.action = "na.fail")
+lme_full <- lmer(cd_loss_av ~ code * sr_loss_av + (1 | iteration), data = div, na.action = "na.fail", REML = FALSE)
 
 # identify best model from all combinations of explanatory variables/interactions (using MuMIn::dredge)
 MuMIn::dredge(lme_full)
@@ -102,22 +103,59 @@ lme <- lmer(cd_loss_av ~ code + sr_loss_av + (1 | iteration), data = div)
 # inspect
 summary(lme)
 
-# Pairwise posthoc cmoparison between predictors
-em <- emmeans::emmeans(lme, specs = ~ code, pbkrtest.limit = 10000)
+# Pairwise posthoc cmoparison between predictors 
+# optional: set species loss to 0, so we can evaluate the difference between each scenario in this context
+em <- emmeans::emmeans(lme, specs = ~ code,
+                       # at = list(sr_loss_av = 0), 
+                       pbkrtest.limit = 10000)
 # inspect
 summary(em)
+
+# output table as Word doc
+em_table <- summary(em) %>% 
+  # mutate(code = factor(code, levels = c("hab", "exp", "cli", "inv", "dis", "pol", labels = c("Habitat loss and degradation", "Hunting and collection", "Climate change and severe weather", "Invasive species and disease", "Disturbance and accidental mortality", "Pollution")))) %>% 
+  gt() %>% 
+  tab_header("Estimated marginal means - linear mixed-effects model") %>% 
+  fmt_number(
+    columns = where(is.numeric),
+    decimals = 3
+  ) %>%
+  # set text alignment
+  cols_align(
+    align = "center",
+    columns = everything()
+  ) %>%
+  # Apply bold font to column headers
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_column_labels(columns = everything())
+  ) %>%
+  # Specify footnote
+  tab_footnote(
+    footnote = "Confidence Interval level = 0.95. Estimates at mean species loss. Model iteration included as a random effect"
+  ) 
+em_table
+# save to word doc
+em_table %>% 
+  gtsave(
+    here::here(
+      "05_output_tables", "04_threat_abatements", "lme_emmeans_summary.docx"
+    )
+  )
 
 # Plotting ----
 
 # extract intercepts for each extinction driver
 intercepts <- summary(lme)[["coefficients"]][, "Estimate"]
+se <- summary(lme)[["coefficients"]][, "Std. Error"]
 intercepts[2:length(intercepts)-1] <- intercepts[1] + intercepts[2:length(intercepts)-1] # to compare to baseline intercept
 names(intercepts) <- gsub("code", "", names(intercepts))
 names(intercepts)[1] <- sort(unique(div$code))[[1]] # get first code alphabetically for baseline
 intercepts <- intercepts %>% 
   as.data.frame() %>% 
   tibble::rownames_to_column("code")
-colnames(intercepts) <- c("code", "value")
+intercepts$std_err <- se
+colnames(intercepts) <- c("code", "value", "std_err")
 
 # define order of explanatory variables
 if(remove_negligible){
@@ -248,7 +286,9 @@ points_plot
 intercept_plot <- intercepts %>% 
   subset(code != "sr_loss_av") %>% 
   ggplot(aes(x = code, y = value, fill = code)) +
-  geom_col(linewidth = 0.25, colour = "black") +
+  geom_errorbar(aes(ymin = value - 0.5*sd_cd_loss_avoided, ymax = mean_cd_loss_avoided + 0.5*sd_cd_loss_avoided), colour = "black", width = 2) + 
+  geom_point(shape = 21, size = 5) +
+  # geom_col(linewidth = 0.25, colour = "black") +
   scale_fill_manual(values = col_pal) +
   theme_minimal() +
   theme(text = element_text(family = "Leelawadee UI Semilight", size = 15),
